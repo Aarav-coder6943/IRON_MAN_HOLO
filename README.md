@@ -1,5 +1,10 @@
 # STARK-HOLO — Iron Man / Avengers Holographic Workstation
 
+
+## Screenshots
+
+![STARK-HOLO - holographic workstation boot sequence](docs/screenshots/iron_man_holo.png)
+
 ## Overview
 A modular desktop/web application recreating the Iron Man / Avengers-style holographic workstation experience, running entirely on a normal laptop with webcam input and voice control. No physical hologram projector — the "hologram" is a real-time interactive 3D scene rendered on the laptop screen.
 
