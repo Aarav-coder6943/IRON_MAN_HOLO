@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>STARK-HOLO — Holographic Workstation</title>
+  <style>
+    :root {
+      --bg:#0a0e17;
+      --bg-subtle:#111827;
+      --fg:#e8f0f7;
+      --muted:#6b8c9f;
+      --accent-cyan:#38bdf8;
+      --accent-blue:#60a5fa;
+      --accent-amber:#fbbf24;
+      --accent-red:#f87171;
+      --accent-white:#f8fafc;
+      --grid-color:#0f2a44;
+      --border:#1e3a5f;
+      --radius:8px;
+    }
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+    html,body{height:100%;overflow:hidden;background:var(--bg);font-family:"Consolas","SF Mono",monospace;color:var(--fg)}
+    #app{position:fixed;inset:0;display:flex;flex-direction:column;overflow:hidden}
+
+    #boot{position:absolute;inset:0;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:100;transition:opacity 0.6s}
+    #boot.hidden{opacity:0;pointer-events:none}
+    #boot h1{color:var(--accent-cyan);font-size:2.2rem;margin-bottom:0.5rem;letter-spacing:0.2em}
+    #boot p{color:var(--muted);font-size:1.1rem;margin:0.5rem 0 1.5rem;letter-spacing:0.1em}
+    #boot .checklist{display:flex;flex-direction:column;gap:0.8rem;color:var(--fg);font-size:0.95rem;letter-spacing:0.05em;min-width:260px}
+    #boot .checklist .item{display:flex;align-items:center;gap:0.5rem}
+    #boot .checklist .dot{width:8px;height:8px;border-radius:50%;background:var(--muted);flex-shrink:0}
+    #boot .checklist .dot.online{background:var(--accent-cyan)}
+    #boot .checklist .label{margin-left:auto;color:var(--muted);font-size:0.8rem}
+    #boot .checklist .item.online .label{color:var(--accent-cyan)}
+
+    #glcanvas{width:100%;height:100%;display:block;background:var(--bg)}
+    #cursor-layer{position:absolute;inset:0;pointer-events:none;z-index:5}
+    #labels{position:absolute;inset:0;pointer-events:none;z-index:10;overflow:hidden}
+    #hud{position:absolute;pointer-events:none;top:0;left:0;width:100%;padding:0.8rem 1rem;display:flex;flex-wrap:wrap;gap:0.5rem;z-index:20;font-size:0.75rem;color:var(--muted)}
+    #hud .item{display:flex;align-items:center;gap:0.4rem;background:rgba(10,14,23,0.6);border-radius:var(--radius);padding:0.2rem 0.6rem}
+    #hud .online{color:var(--accent-cyan)}
+    #hud .offline{color:var(--accent-red)}
+    #hud .fps{margin-left:auto}
+    #panel-root{position:absolute;inset:0;pointer-events:auto;z-index:15}
+    #radial-root{position:absolute;inset:0;pointer-events:none;z-index:12}
+    #toasts{position:absolute;bottom:1rem;left:1rem;pointer-events:none;z-index:30;display:flex;flex-direction:column;gap:0.4rem}
+    .toast{background:rgba(10,14,23,0.85);border:1px solid var(--border);border-radius:var(--radius);padding:0.5rem 0.8rem;min-width:180px;font-size:0.85rem;color:var(--fg);opacity:0;transform:translateY(10px);transition:opacity 0.3s,transform 0.3s}
+    .toast.show{opacity:1;transform:translateY(0)}
+    #debug{position:absolute;top:1rem;right:1rem;pointer-events:none;z-index:40;background:rgba(0,0,0,0.6);border-radius:var(--radius);padding:0.6rem;font-size:0.7rem;color:var(--muted);white-space:pre;max-width:300px}
+    #mode-bar{position:absolute;bottom:1rem;right:1rem;display:flex;gap:0.3rem;z-index:25}
+    #mode-bar .mode-chip{width:2.5rem;height:2.5rem;border-radius:50%;background:rgba(255,255,255,0.08);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:0.7rem;color:var(--muted);cursor:pointer;transition:background 0.2s}
+    #mode-bar .mode-chip:hover{background:rgba(255,255,255,0.15)}
+    #mode-bar .mode-chip.active{background:var(--accent-cyan);color:var(--bg)}
+    #palette-bar{position:absolute;bottom:1rem;left:3rem;display:flex;gap:0.3rem;z-index:25}
+    #palette-bar .palette-chip{width:1.6rem;height:1.6rem;border-radius:50%;border:1px solid var(--border);cursor:pointer;transition:transform 0.15s}
+    #palette-bar .palette-chip:hover{transform:scale(1.15)}
+    #palette-bar .palette-chip.active{outline:2px solid var(--accent-white)}
+    #video-preview{position:fixed;width:160px;height:120px;bottom:2rem;right:2rem;pointer-events:none;border:2px solid var(--accent-cyan);border-radius:6px;overflow:hidden;background:var(--bg);z-index:20;display:none}
+    #video-preview video{width:100%;height:100%;object-fit:cover}
+    #command-input{position:absolute;bottom:4rem;left:50%;transform:translateX(-50%);z-index:25;width:min(500px,80vw);display:none}
+    #command-input input{width:100%;background:rgba(10,14,23,0.85);border:1px solid var(--border);border-radius:var(--radius);padding:0.6rem 1rem;color:var(--fg);font-family:inherit;font-size:0.85rem;outline:none}
+    #command-input input:focus{border-color:var(--accent-cyan)}
+    #command-input input::placeholder{color:var(--muted)}
+    ::selection{background:var(--accent-cyan);color:var(--bg)}
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div id="boot">
+      <h1>STARK-HOLO</h1>
+      <p>Initializing holographic workstation...</p>
+      <div id="boot-status" style="color:var(--accent-cyan);font-size:0.85rem;margin-bottom:1rem;letter-spacing:0.05em;min-height:1.2em"></div>
+      <div class="checklist" id="checklist">
+        <div class="item" id="item-ai"><span class="dot" id="dot-ai"></span><span>AI CORE</span><span class="label">STANDBY</span></div>
+        <div class="item" id="item-vision"><span class="dot" id="dot-vision"></span><span>VISION</span><span class="label">STANDBY</span></div>
+        <div class="item" id="item-voice"><span class="dot" id="dot-voice"></span><span>VOICE</span><span class="label">STANDBY</span></div>
+        <div class="item" id="item-3d"><span class="dot" id="dot-3d"></span><span>3D ENGINE</span><span class="label">STANDBY</span></div>
+        <div class="item" id="item-gesture"><span class="dot" id="dot-gesture"></span><span>GESTURE</span><span class="label">STANDBY</span></div>
+        <div class="item" id="item-scene"><span class="dot" id="dot-scene"></span><span>SCENE</span><span class="label">STANDBY</span></div>
+      </div>
+    </div>
+
+    <canvas id="glcanvas"></canvas>
+
+    <div id="cursor-layer">
+      <div id="cursor-node" style="width:12px;height:12px;border-radius:50%;background:var(--accent-cyan);position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none;box-shadow:0 0 12px var(--accent-cyan);opacity:0;transition:opacity 0.1s,transform 0.1s;"></div>
+      <div id="cursor-reticle" style="width:32px;height:32px;border:2px solid var(--accent-cyan);border-radius:50%;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none;opacity:0;transition:opacity 0.1s;box-sizing:border-box;"></div>
+    </div>
+
+    <div id="labels"></div>
+
+    <div id="hud">
+      <div class="item"><span class="online" id="hud-ai">AI ONLINE</span></div>
+      <div class="item"><span class="online" id="hud-vision">VISION ONLINE</span></div>
+      <div class="item"><span class="online" id="hud-voice">VOICE ONLINE</span></div>
+      <div class="item"><span class="online" id="hud-3d">3D ONLINE</span></div>
+      <div class="item fps" id="hud-fps">FPS: --</div>
+    </div>
+
+    <div id="debug" title="F3 to toggle" style="display:none"></div>
+
+    <div id="mode-bar">
+      <div class="mode-chip active" data-mode="normal">N</div>
+      <div class="mode-chip" data-mode="wireframe">W</div>
+      <div class="mode-chip" data-mode="xray">X</div>
+      <div class="mode-chip" data-mode="technical">T</div>
+      <div class="mode-chip" data-mode="blueprint">B</div>
+      <div class="mode-chip" data-mode="component">C</div>
+    </div>
+
+    <div id="palette-bar">
+      <div class="palette-chip active" data-color="cyan" style="background:var(--accent-cyan)"></div>
+      <div class="palette-chip" data-color="blue" style="background:var(--accent-blue)"></div>
+      <div class="palette-chip" data-color="white" style="background:var(--accent-white)"></div>
+      <div class="palette-chip" data-color="amber" style="background:var(--accent-amber)"></div>
+      <div class="palette-chip" data-color="red" style="background:var(--accent-red)"></div>
+    </div>
+
+    <div id="video-preview">
+      <video autoplay muted playsinline id="vid-preview"></video>
+    </div>
+
+    <div id="command-input">
+      <input type="text" id="cmd-text" placeholder="Type a command or speak..." autocomplete="off" />
+    </div>
+
+    <div id="toasts"></div>
+    <div id="radial-root" style="display:none;"></div>
+  </div>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+    }
+  }
+  </script>
+
+  <script>
+    // Catch any JS errors and show them on screen so you know what broke
+    window.onerror = function(msg, src, line, col, err) {
+      var el = document.getElementById('boot');
+      if (el) {
+        el.innerHTML = '<h1 style="color:#f87171">JS Error</h1>' +
+          '<p style="color:#f8fafc;max-width:600px;text-align:left;font-size:0.8rem;word-break:break-all">' +
+          msg + '<br>' + (src||'') + ':' + line + ':' + col + '</p>' +
+          '<p style="color:#6b8c9f;font-size:0.75rem">Open browser console (F12) for details</p>';
+      }
+    };
+  </script>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
